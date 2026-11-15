@@ -1,0 +1,55 @@
+# CineFlow - every box of the architecture diagram is one container.
+# Only the web client is published; it passes /api on to the gateway.
+# The services and the database stay on the private Compose network.
+services:
+  client:
+    build: ./frontend
+    ports:
+      - "8080:80"
+    depends_on:
+      - gateway
+
+  gateway:
+    build: ./gateway
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      WATCHLIST_SERVICE_URL: http://watchlist-service:3001
+      MOVIE_SERVICE_URL: http://movie-service:8000
+    depends_on:
+      - watchlist-service
+      - movie-service
+
+  watchlist-service:
+    build: ./watchlist-service
+    environment:
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      DATABASE_URL: postgres://cineflow:cineflow@postgres:5432/cineflow
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  movie-service:
+    build: ./movie-service
+    environment:
+      TMDB_API_KEY: ${TMDB_API_KEY:-}
+      TMDB_REGION: ${TMDB_REGION:-AT}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: cineflow
+      POSTGRES_PASSWORD: cineflow
+      POSTGRES_DB: cineflow
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cineflow"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

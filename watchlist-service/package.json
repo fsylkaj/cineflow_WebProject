@@ -1,0 +1,19 @@
+{
+  "name": "cineflow-watchlist-service",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node --watch-path=src src/index.js",
+    "start": "node src/index.js"
+  },
+  "dependencies": {
+    "bcryptjs": "^3.0.2",
+    "express": "^5.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "pg": "^8.13.1"
+  },
+  "optionalDependencies": {
+    "embedded-postgres": "^17.5.0-beta.15"
+  }
+}

@@ -1,0 +1,205 @@
+/* CineFlow look on top of Materialize: black header, red buttons. */
+:root {
+  --cf-black: #100909;
+  --cf-red: #cf1b1b;
+}
+
+body {
+  display: flex;
+  min-height: 100vh;
+  flex-direction: column;
+  background: #fff;
+}
+#app {
+  display: contents;
+}
+main {
+  flex: 1 0 auto;
+}
+
+/* ---------- Header ---------- */
+nav.cf-nav {
+  background-color: var(--cf-black);
+}
+#logo {
+  height: 40px;
+  width: auto;
+  display: block;
+  margin-top: 12px;
+}
+.sidenav-user {
+  padding: 16px 32px 0;
+  line-height: 1.5;
+  word-break: break-all;
+}
+.sidenav li > a > i.material-icons {
+  margin-right: 16px;
+}
+
+/* ---------- Buttons, inputs, chips ---------- */
+.btn.cf-red,
+.btn.cf-red:focus {
+  background-color: var(--cf-red);
+}
+.btn.cf-red:hover {
+  background-color: #e23232;
+}
+.btn.cf-black,
+.btn.cf-black:focus {
+  background-color: var(--cf-black);
+}
+.btn.cf-black:hover {
+  background-color: #3a2c2c;
+}
+.btn-block {
+  width: 100%;
+}
+
+.input-field .prefix.active,
+.input-field:focus-within .material-icons.prefix {
+  color: var(--cf-red);
+}
+.input-field input:focus,
+.input-field textarea:focus {
+  border-bottom: 1px solid var(--cf-red) !important;
+  box-shadow: 0 1px 0 0 var(--cf-red) !important;
+}
+.input-field input:focus + label,
+.input-field textarea:focus + label {
+  color: var(--cf-red) !important;
+}
+
+.chip.cf-chip {
+  cursor: pointer;
+  background-color: #fff;
+  border: 1px solid #bdbdbd;
+  user-select: none;
+}
+.chip.cf-chip:focus {
+  background-color: #fff;
+  color: rgba(0, 0, 0, 0.6);
+  outline: 2px solid var(--cf-black);
+}
+.chip.cf-chip.selected,
+.chip.cf-tag {
+  background-color: var(--cf-red);
+  border-color: var(--cf-red);
+  color: #fff;
+}
+.chip.cf-chip.selected .material-icons {
+  font-size: 16px;
+  line-height: 32px;
+  margin-left: 6px;
+  float: right;
+}
+
+.switch label input[type='checkbox']:checked + .lever {
+  background-color: #fcc3b6;
+}
+.switch label input[type='checkbox']:checked + .lever:after {
+  background-color: var(--cf-red);
+}
+
+.cf-link {
+  color: var(--cf-red);
+  font-weight: 500;
+}
+
+.page-title {
+  font-size: 2.2rem;
+  font-weight: 700;
+  margin: 1.5rem 0 1rem;
+}
+.section-title {
+  font-size: 1.5rem;
+  font-weight: 700;
+  margin: 2rem 0 0.75rem;
+}
+
+/* ---------- Poster grid ---------- */
+.poster-grid .col {
+  margin-bottom: 0.25rem;
+}
+.poster-card {
+  display: block;
+  margin: 0.5rem 0;
+  background: var(--cf-black);
+  overflow: hidden;
+}
+.poster-card .card-image {
+  aspect-ratio: 2 / 3;
+}
+.poster-card .card-image img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.poster-missing {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+  color: #fff;
+  text-align: center;
+  font-size: 0.85rem;
+}
+.poster-missing .material-icons {
+  font-size: 40px;
+  opacity: 0.6;
+}
+.series-badge {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: rgba(16, 9, 9, 0.8);
+  color: #fff;
+  font-size: 0.7rem;
+}
+
+.load-more {
+  display: block;
+  margin: 0.5rem auto 2rem;
+}
+.load-more .material-icons {
+  font-size: 2.5rem;
+  color: var(--cf-black);
+}
+
+.progress {
+  background-color: #fcc3b6;
+}
+.progress .indeterminate {
+  background-color: var(--cf-red);
+}
+
+.tmdb-note {
+  padding: 1.5rem 1rem;
+  font-size: 0.8rem;
+}
+
+/* ---------- Login / sign up ---------- */
+.auth-background {
+  background: url(./assets/moviewall.png) center / cover;
+  min-height: calc(100vh - 64px);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 30px 16px;
+}
+.auth-box {
+  width: 100%;
+  max-width: 400px;
+  padding: 20px;
+  background-color: rgba(255, 255, 255, 0.94);
+  border-radius: 8px;
+}
+.auth-box .card-title {
+  text-align: center;
+  font-weight: bold;
+  margin-bottom: 1.5rem;
+}

@@ -1,0 +1,18 @@
+{
+  "name": "cineflow",
+  "private": true,
+  "version": "1.0.0",
+  "description": "CineFlow - discover movies, AI powered suggestions, personal watchlist",
+  "scripts": {
+    "setup": "npm install && npm --prefix gateway install && npm --prefix watchlist-service install && npm --prefix frontend install && npm run setup:python",
+    "setup:python": "py -m venv movie-service/.venv && movie-service\\.venv\\Scripts\\python -m pip install -r movie-service/requirements.txt",
+    "dev": "concurrently -k -n watchlist,movie,gateway,client -c blue,yellow,magenta,green \"npm:dev:watchlist\" \"npm:dev:movie\" \"npm:dev:gateway\" \"npm:dev:client\"",
+    "dev:watchlist": "npm --prefix watchlist-service run dev",
+    "dev:movie": "cd movie-service && .venv\\Scripts\\python -m uvicorn app.main:app --port 8000",
+    "dev:gateway": "npm --prefix gateway run dev",
+    "dev:client": "npm --prefix frontend run dev"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.0"
+  }
+}
