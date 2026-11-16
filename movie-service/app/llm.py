@@ -63,8 +63,16 @@ def _clean(categories: list[Category], valid_ids: set[int]) -> list[Category]:
     return cleaned[:6]
 
 
-async def _ask_gemini(client: httpx.AsyncClient, prompt: str, genres: list[dict]) -> list[Category]:
-    model = os.getenv("GEMINI_MODEL", "").strip() or "gemini-2.5-flash"
+DEFAULT_MODELS = "gemini-flash-lite-latest,gemini-3.8-flash"
+
+
+def _models() -> list[str]:
+    """GEMINI_MODEL may list several models; they are tried in this order."""
+    names = os.getenv("GEMINI_MODEL", "").strip() or DEFAULT_MODELS
+    return [name.strip() for name in names.split(",") if name.strip()]
+
+
+async def _ask_gemini(client: httpx.AsyncClient, model: str, prompt: str, genres: list[dict]) -> list[Category]:
     genre_lines = "\n".join(f"{g['id']}: {g['name']}" for g in genres)
     response = await client.post(
         f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
@@ -74,7 +82,7 @@ async def _ask_gemini(client: httpx.AsyncClient, prompt: str, genres: list[dict]
             "contents": [{"role": "user", "parts": [{"text": prompt}]}],
             "generationConfig": {"responseMimeType": "application/json", "temperature": 0.9},
         },
-        timeout=40,
+        timeout=20,
     )
     response.raise_for_status()
     text = response.json()["candidates"][0]["content"]["parts"][0]["text"]
@@ -134,12 +142,14 @@ async def categories_for(client: httpx.AsyncClient, prompt: str, genres: list[di
 
     valid_ids = {g["id"] for g in genres}
     if os.getenv("GEMINI_API_KEY", "").strip():
-        try:
-            categories = _clean(await _ask_gemini(client, prompt, genres), valid_ids)
-            if categories:
-                _cache[key] = (time.time(), categories)  # LLM calls are the main cost
-                return categories, "llm"
-        except (httpx.HTTPError, ValidationError, ValueError, KeyError, IndexError, TypeError) as error:
-            print(f"[movie] LLM request failed, using fallback: {type(error).__name__}: {error}")
+        # A model can be overloaded or retired, so the next one in the list gets a try.
+        for model in _models():
+            try:
+                categories = _clean(await _ask_gemini(client, model, prompt, genres), valid_ids)
+                if categories:
+                    _cache[key] = (time.time(), categories)  # LLM calls are the main cost
+                    return categories, "llm"
+            except (httpx.HTTPError, ValidationError, ValueError, KeyError, IndexError, TypeError) as error:
+                print(f"[movie] LLM request to {model} failed: {type(error).__name__} {str(error)[:150]!r}")
 
     return _keyword_fallback(prompt, genres), "fallback"
