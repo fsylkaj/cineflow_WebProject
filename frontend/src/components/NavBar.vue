@@ -44,7 +44,7 @@
 </template>
 
 <script setup>
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import M from 'materialize-css'
 import { auth } from '../store.js'
@@ -53,11 +53,13 @@ const route = useRoute()
 const sidenav = ref(null)
 let instance
 
-const links = [
+// The Adminpanel entry only exists for the admin user
+const links = computed(() => [
+  ...(auth.user?.role === 'admin' ? [{ to: '/admin', icon: 'admin_panel_settings', label: 'Adminpanel' }] : []),
   { to: '/', icon: 'home', label: 'Discover' },
   { to: '/recommend', icon: 'auto_awesome', label: 'Recommend' },
   { to: '/watchlist', icon: 'bookmark', label: 'Watchlist' },
-]
+])
 
 onMounted(() => {
   instance = M.Sidenav.init(sidenav.value, { edge: 'left', draggable: true })

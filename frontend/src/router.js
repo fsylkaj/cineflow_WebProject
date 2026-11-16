@@ -12,6 +12,7 @@ const router = createRouter({
     { path: '/', name: 'Dashboard', component: DashboardView },
     { path: '/recommend', name: 'Recommend', component: () => import('./views/RecommendView.vue') },
     { path: '/watchlist', name: 'Watchlist', component: () => import('./views/WatchlistView.vue') },
+    { path: '/admin', name: 'Admin', component: () => import('./views/AdminView.vue'), meta: { admin: true } },
     {
       path: '/title/:media(movie|tv)/:id(\\d+)',
       name: 'MovieDetail',
@@ -27,6 +28,8 @@ router.beforeEach(async (to) => {
   await auth.init()
   if (!to.meta.public && !auth.user) return { name: 'Login' }
   if (to.meta.public && auth.user) return { name: 'Dashboard' }
+  // Only hides the page; the real check happens in the gateway and the service.
+  if (to.meta.admin && auth.user.role !== 'admin') return { name: 'Dashboard' }
 })
 
 export default router

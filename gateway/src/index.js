@@ -93,7 +93,7 @@ function forwardTo(target, prefix) {
 function requireAuth(req, res, next) {
   try {
     const payload = jwt.verify(req.cookies[COOKIE_NAME] ?? '', JWT_SECRET, { algorithms: ['HS256'] })
-    req.user = { id: Number(payload.sub), email: payload.email }
+    req.user = { id: Number(payload.sub), email: payload.email, role: payload.role }
     next()
   } catch {
     res.clearCookie(COOKIE_NAME, COOKIE_OPTIONS)
@@ -123,8 +123,20 @@ api.post('/auth/logout', (req, res) => {
   res.status(204).end()
 })
 
-api.get('/auth/me', requireAuth, (req, res) => res.json({ user: req.user }))
+// Asks the watchlist service, so removed accounts and role changes are noticed.
+api.get('/auth/me', requireAuth, async (req, res) => {
+  const result = await callService(`${WATCHLIST_URL}/auth/me`, { userId: req.user.id })
+  if (result.status === 401) res.clearCookie(COOKIE_NAME, COOKIE_OPTIONS)
+  send(res, result)
+})
 
+function requireAdmin(req, res, next) {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin rights required.' })
+  next()
+}
+
+// The watchlist service checks the role again against the database.
+api.use('/admin', requireAuth, requireAdmin, forwardTo(WATCHLIST_URL, '/admin'))
 api.use('/watchlist', requireAuth, forwardTo(WATCHLIST_URL, '/watchlist'))
 api.use('/movies', requireAuth, forwardTo(MOVIE_URL, '/movies'))
 

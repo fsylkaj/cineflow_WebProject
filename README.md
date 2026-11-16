@@ -33,6 +33,15 @@ Discover movies and series, get AI powered suggestions for your mood and keep a 
   `localStorage`. Set `COOKIE_SECURE=true` when the site runs behind HTTPS.
 - Login and registration are rate limited at the gateway.
 
+### Admin panel
+
+On its first start the watchlist service creates a default admin account (`ADMIN_EMAIL` /
+`ADMIN_PASSWORD` in `.env`, default `admin@cineflow.es` / `admin12345678`). When this user is logged in,
+the navigation shows an additional *Adminpanel* entry where users can be added and removed. Removing a
+user also deletes their watchlist. Admin accounts cannot be removed. The role is checked in the gateway
+(JWT) and again in the watchlist service (database). Change the default password before a real
+deployment.
+
 ### AI feature
 
 1. The user describes interests and mood on the *Recommend* page.
@@ -99,5 +108,8 @@ stay on the private network.
 | POST | `/watchlist` | `{ tmdb_id, media_type, title, poster_path }` |
 | PATCH | `/watchlist/{id}` | `{ status }` and / or `{ rating }` (1 to 5) |
 | DELETE | `/watchlist/{id}` | remove an entry |
+| GET | `/admin/users` | admin only: all users |
+| POST | `/admin/users` | admin only: `{ email, password }` creates a user |
+| DELETE | `/admin/users/{id}` | admin only: removes a user and their watchlist |
 
 This product uses the TMDB API but is not endorsed or certified by TMDB.

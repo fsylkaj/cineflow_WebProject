@@ -25,6 +25,8 @@ services:
     environment:
       JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
       DATABASE_URL: postgres://cineflow:cineflow@postgres:5432/cineflow
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-admin@cineflow.es}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin12345678}
     depends_on:
       postgres:
         condition: service_healthy

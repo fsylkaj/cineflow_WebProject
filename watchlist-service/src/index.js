@@ -29,7 +29,7 @@ app.get('/health', (req, res) => res.json({ status: 'ok', service: 'watchlist' }
 // ---------- Auth ----------
 
 function issueToken(user) {
-  return jwt.sign({ email: user.email }, JWT_SECRET, { subject: String(user.id), expiresIn: '7d' })
+  return jwt.sign({ email: user.email, role: user.role }, JWT_SECRET, { subject: String(user.id), expiresIn: '7d' })
 }
 
 function readCredentials(body) {
@@ -38,53 +38,93 @@ function readCredentials(body) {
   return { email, password }
 }
 
-app.post('/auth/register', async (req, res) => {
-  const { email, password } = readCredentials(req.body)
+// Creates a normal user. Returns { user } or { status, error }.
+async function createUser({ email, password }) {
   if (!EMAIL_RE.test(email) || email.length > 254) {
-    return res.status(400).json({ error: 'Please enter a valid email address.' })
+    return { status: 400, error: 'Please enter a valid email address.' }
   }
   // bcrypt only looks at the first 72 bytes
   if (password.length < 8 || Buffer.byteLength(password) > 72) {
-    return res.status(400).json({ error: 'The password must have between 8 and 72 characters.' })
+    return { status: 400, error: 'The password must have between 8 and 72 characters.' }
   }
-
   const passwordHash = await bcrypt.hash(password, 12)
   try {
     const { rows } = await query(
-      'INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id, email',
+      'INSERT INTO users (email, password_hash) VALUES ($1, $2) RETURNING id, email, role, created_at',
       [email, passwordHash],
     )
-    res.status(201).json({ token: issueToken(rows[0]), user: rows[0] })
+    return { user: rows[0] }
   } catch (err) {
-    if (err.code === '23505') {
-      return res.status(409).json({ error: 'An account with this email already exists.' })
-    }
+    if (err.code === '23505') return { status: 409, error: 'An account with this email already exists.' }
     throw err
   }
+}
+
+const publicUser = (user) => ({ id: user.id, email: user.email, role: user.role })
+
+app.post('/auth/register', async (req, res) => {
+  const { user, status, error } = await createUser(readCredentials(req.body))
+  if (error) return res.status(status).json({ error })
+  res.status(201).json({ token: issueToken(user), user: publicUser(user) })
 })
 
 app.post('/auth/login', async (req, res) => {
   const { email, password } = readCredentials(req.body)
-  const { rows } = await query('SELECT id, email, password_hash FROM users WHERE email = $1', [email])
+  const { rows } = await query('SELECT id, email, role, password_hash FROM users WHERE email = $1', [email])
   const user = rows[0]
   const valid = await bcrypt.compare(password, user?.password_hash ?? DUMMY_HASH)
   if (!user || !valid) {
     return res.status(401).json({ error: 'Invalid email or password.' })
   }
-  res.json({ token: issueToken(user), user: { id: user.id, email: user.email } })
+  res.json({ token: issueToken(user), user: publicUser(user) })
+})
+
+// The gateway has already verified the JWT and passes the user id on. The user
+// is looked up again here, so a removed account stops working immediately and
+// the role always comes from the database, not from an old token.
+async function requireUser(req, res, next) {
+  const userId = Number(req.get('x-user-id'))
+  const { rows } = Number.isInteger(userId) && userId > 0
+    ? await query('SELECT id, email, role FROM users WHERE id = $1', [userId])
+    : { rows: [] }
+  if (!rows.length) return res.status(401).json({ error: 'Not authenticated.' })
+  req.user = rows[0]
+  req.userId = rows[0].id
+  next()
+}
+
+function requireAdmin(req, res, next) {
+  if (req.user.role !== 'admin') return res.status(403).json({ error: 'Admin rights required.' })
+  next()
+}
+
+app.get('/auth/me', requireUser, (req, res) => res.json({ user: publicUser(req.user) }))
+
+// ---------- Admin: manage users ----------
+
+app.get('/admin/users', requireUser, requireAdmin, async (req, res) => {
+  const { rows } = await query(
+    `SELECT u.id, u.email, u.role, u.created_at, count(w.id)::int AS watchlist_count
+       FROM users u LEFT JOIN watchlist_entries w ON w.user_id = u.id
+      GROUP BY u.id ORDER BY u.role, u.email`,
+  )
+  res.json(rows)
+})
+
+app.post('/admin/users', requireUser, requireAdmin, async (req, res) => {
+  const { user, status, error } = await createUser(readCredentials(req.body))
+  if (error) return res.status(status).json({ error })
+  res.status(201).json({ ...user, watchlist_count: 0 })
+})
+
+app.delete('/admin/users/:id', requireUser, requireAdmin, async (req, res) => {
+  // Admin accounts (including your own) cannot be removed, so nobody gets locked out.
+  const { rowCount } = await query("DELETE FROM users WHERE id = $1 AND role <> 'admin'", [Number(req.params.id) || 0])
+  if (!rowCount) return res.status(404).json({ error: 'User not found or an admin account.' })
+  res.status(204).end()
 })
 
 // ---------- Watchlist ----------
-// The gateway has already verified the JWT and passes the user id on.
-
-function requireUser(req, res, next) {
-  const userId = Number(req.get('x-user-id'))
-  if (!Number.isInteger(userId) || userId <= 0) {
-    return res.status(401).json({ error: 'Not authenticated.' })
-  }
-  req.userId = userId
-  next()
-}
 
 const ENTRY_COLUMNS = 'id, tmdb_id, media_type, title, poster_path, status, watched_at, rating, added_at'
 
@@ -184,7 +224,18 @@ app.use((err, req, res, next) => {
   res.status(500).json({ error: 'Internal server error.' })
 })
 
+// The default admin account exists from the first start on.
+async function seedAdmin() {
+  const email = (process.env.ADMIN_EMAIL || 'admin@cineflow.es').trim().toLowerCase()
+  const passwordHash = await bcrypt.hash(process.env.ADMIN_PASSWORD || 'admin12345678', 12)
+  await query(
+    "INSERT INTO users (email, password_hash, role) VALUES ($1, $2, 'admin') ON CONFLICT (email) DO NOTHING",
+    [email, passwordHash],
+  )
+}
+
 await initDb()
+await seedAdmin()
 const server = app.listen(PORT, () => console.log(`[watchlist] listening on port ${PORT}`))
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
