@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import express from 'express'
@@ -5,6 +6,8 @@ import helmet from 'helmet'
 import cookieParser from 'cookie-parser'
 import rateLimit from 'express-rate-limit'
 import jwt from 'jsonwebtoken'
+import swaggerUi from 'swagger-ui-express'
+import YAML from 'yaml'
 
 // One shared .env in the project root (ignored when it does not exist, e.g. in Docker).
 try {
@@ -106,6 +109,11 @@ function requireAuth(req, res, next) {
 const api = express.Router()
 
 api.get('/health', (req, res) => res.json({ status: 'ok', service: 'gateway' }))
+
+// API documentation (OpenAPI 3.1): Swagger UI at /api/v1/docs, the document at /api/v1/openapi.json
+const openapi = YAML.parse(fs.readFileSync(new URL('./openapi.yaml', import.meta.url), 'utf8'))
+api.get('/openapi.json', (req, res) => res.json(openapi))
+api.use('/docs', swaggerUi.serve, swaggerUi.setup(openapi, { customSiteTitle: openapi.info.title }))
 
 const authLimiter = limiter(20, 'Too many attempts. Please try again in a few minutes.')
 

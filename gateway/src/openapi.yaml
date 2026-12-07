@@ -1,0 +1,654 @@
+openapi: 3.1.0
+info:
+  title: CineFlow API
+  version: 1.0.0
+  description: |
+    Public REST API of CineFlow. The API Gateway is the single entry point: it checks the JWT and routes
+    requests to the Watchlist Service and the Movie Service.
+
+    **Try it out:** call `POST /auth/login` (or `/auth/register`) first. The response sets the session
+    cookie and the browser sends it with all further requests. JavaScript cannot read or set this cookie
+    (HttpOnly), so the "Authorize" button is not needed.
+
+    Up to 600 requests per 15 minutes are allowed in total (20 for login and registration, 40 for
+    recommendations). After that the API answers with `429`.
+servers:
+  - url: /api/v1
+    description: API Gateway
+tags:
+  - name: Auth
+  - name: Movies
+    description: Movies and series from TMDB.
+  - name: Recommendations
+    description: AI powered suggestions.
+  - name: Watchlist
+  - name: Admin
+    description: Manage users. Requires a user with the role `admin`.
+  - name: System
+security:
+  - sessionCookie: []
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      operationId: getHealth
+      summary: Health check of the gateway
+      security: []
+      responses:
+        '200':
+          description: The gateway is running.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      operationId: register
+      summary: Create an account and log in
+      security: []
+      requestBody: { $ref: '#/components/requestBodies/Credentials' }
+      responses:
+        '201':
+          description: Account created, session cookie set.
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/SessionCookie' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: Log in
+      security: []
+      requestBody: { $ref: '#/components/requestBodies/Credentials' }
+      responses:
+        '200':
+          description: Login successful, session cookie set.
+          headers:
+            Set-Cookie: { $ref: '#/components/headers/SessionCookie' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+
+  /auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logout
+      summary: Log out
+      security: []
+      responses:
+        '204': { description: Session cookie cleared. }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      operationId: getCurrentUser
+      summary: The logged-in user
+      responses:
+        '200':
+          description: The logged-in user.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+
+  /movies/genres:
+    get:
+      tags: [Movies]
+      operationId: listGenres
+      summary: List genres
+      parameters:
+        - $ref: '#/components/parameters/Media'
+      responses:
+        '200':
+          description: All TMDB genres for movies or series.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/Genre' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/TmdbNotConfigured' }
+
+  /movies/discover:
+    get:
+      tags: [Movies]
+      operationId: discoverTitles
+      summary: Popular titles, optionally filtered by genres
+      parameters:
+        - $ref: '#/components/parameters/Media'
+        - name: genres
+          in: query
+          description: Comma separated genre ids. A title must match all of them.
+          schema: { type: string, pattern: '^[0-9,]*$', default: '' }
+          example: '28,35'
+        - $ref: '#/components/parameters/Page'
+      responses:
+        '200':
+          description: One page of titles.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitlePage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/TmdbNotConfigured' }
+
+  /movies/search:
+    get:
+      tags: [Movies]
+      operationId: searchTitles
+      summary: Search by title
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 100 }
+          example: inception
+        - $ref: '#/components/parameters/Media'
+        - $ref: '#/components/parameters/Page'
+      responses:
+        '200':
+          description: One page of titles.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitlePage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/TmdbNotConfigured' }
+
+  /movies/{media}/{id}:
+    get:
+      tags: [Movies]
+      operationId: getTitle
+      summary: Details, streaming providers and similar titles
+      parameters:
+        - name: media
+          in: path
+          required: true
+          schema: { $ref: '#/components/schemas/MediaType' }
+          example: movie
+        - name: id
+          in: path
+          required: true
+          description: TMDB id
+          schema: { type: integer }
+          example: 27205
+      responses:
+        '200':
+          description: The title.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TitleDetails' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/TmdbNotConfigured' }
+
+  /recommendations:
+    post:
+      tags: [Recommendations]
+      operationId: recommend
+      summary: Movie categories for a mood
+      description: |
+        The LLM turns the text into 4 to 6 categories with TMDB filters. All movies come from TMDB.
+        Movies that are already on the user's watchlist are left out. Can take up to a minute.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prompt]
+              properties:
+                prompt:
+                  type: string
+                  minLength: 3
+                  maxLength: 500
+                  examples: [I had a stressful week and want something light and funny]
+      responses:
+        '200':
+          description: The generated categories.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Recommendations' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+        '503': { $ref: '#/components/responses/TmdbNotConfigured' }
+
+  /watchlist:
+    get:
+      tags: [Watchlist]
+      operationId: listWatchlist
+      summary: List watchlist entries
+      description: Newest entries first.
+      parameters:
+        - name: status
+          in: query
+          description: Only entries with this status. Any other value is ignored.
+          schema: { $ref: '#/components/schemas/Status' }
+      responses:
+        '200':
+          description: The user's entries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/WatchlistEntry' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+    post:
+      tags: [Watchlist]
+      operationId: addWatchlistEntry
+      summary: Add a title
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewWatchlistEntry' }
+      responses:
+        '201':
+          description: Entry added with the status `planned`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WatchlistEntry' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+
+  /watchlist/stats:
+    get:
+      tags: [Watchlist]
+      operationId: getWatchlistStats
+      summary: Watchlist totals
+      responses:
+        '200':
+          description: Number of entries per status.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WatchlistStats' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+
+  /watchlist/{id}:
+    parameters:
+      - $ref: '#/components/parameters/EntryId'
+    patch:
+      tags: [Watchlist]
+      operationId: updateWatchlistEntry
+      summary: Change status or rating
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WatchlistUpdate' }
+      responses:
+        '200':
+          description: The updated entry.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WatchlistEntry' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+    delete:
+      tags: [Watchlist]
+      operationId: removeWatchlistEntry
+      summary: Remove a title
+      responses:
+        '204': { description: Entry removed. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+
+  /admin/users:
+    get:
+      tags: [Admin]
+      operationId: listUsers
+      summary: List all users
+      responses:
+        '200':
+          description: All users.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AdminUser' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+    post:
+      tags: [Admin]
+      operationId: addUser
+      summary: Add a user
+      description: The new account always gets the role `user`.
+      requestBody: { $ref: '#/components/requestBodies/Credentials' }
+      responses:
+        '201':
+          description: User created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUser' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+
+  /admin/users/{id}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    delete:
+      tags: [Admin]
+      operationId: removeUser
+      summary: Remove a user
+      description: Also deletes the user's watchlist. Admin accounts cannot be removed (404).
+      responses:
+        '204': { description: User removed. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '502': { $ref: '#/components/responses/BadGateway' }
+
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: cineflow_session
+      description: JWT in an HttpOnly, SameSite=Strict cookie. Set by login and registration.
+
+  headers:
+    SessionCookie:
+      description: The session cookie `cineflow_session`, valid for 7 days.
+      schema: { type: string }
+
+  parameters:
+    Media:
+      name: media
+      in: query
+      description: Movies or series.
+      schema:
+        type: string
+        enum: [movie, tv]
+        default: movie
+    Page:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 1, maximum: 500, default: 1 }
+    EntryId:
+      name: id
+      in: path
+      required: true
+      description: Id of the watchlist entry (not the TMDB id).
+      schema: { type: integer, minimum: 1 }
+    UserId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+
+  requestBodies:
+    Credentials:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Credentials' }
+
+  responses:
+    BadRequest:
+      description: The request is invalid.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Not logged in, or wrong email or password.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Admin rights required.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: The title, entry or user does not exist.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: The email is already registered, or the title is already on the watchlist.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TooManyRequests:
+      description: Rate limit exceeded.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    BadGateway:
+      description: An internal service or TMDB could not be reached.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    TmdbNotConfigured:
+      description: The TMDB key is missing or was rejected.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, examples: [Something went wrong.] }
+    Health:
+      type: object
+      required: [status, service]
+      properties:
+        status: { type: string, examples: [ok] }
+        service: { type: string, examples: [gateway] }
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254, examples: [jane@example.com] }
+        password: { type: string, format: password, minLength: 8, maxLength: 72, examples: [my-secret-password] }
+    Role:
+      type: string
+      enum: [user, admin]
+    User:
+      type: object
+      required: [id, email, role]
+      properties:
+        id: { type: integer }
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/Role' }
+    UserResponse:
+      type: object
+      required: [user]
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+    AdminUser:
+      type: object
+      required: [id, email, role, created_at, watchlist_count]
+      properties:
+        id: { type: integer }
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/Role' }
+        created_at: { type: string, format: date-time }
+        watchlist_count: { type: integer, minimum: 0 }
+    MediaType:
+      type: string
+      enum: [movie, tv]
+    Genre:
+      type: object
+      required: [id, name]
+      properties:
+        id: { type: integer, examples: [35] }
+        name: { type: string, examples: [Comedy] }
+    Title:
+      type: object
+      description: A movie or series as shown on a card.
+      required: [id, media_type, title, year, poster_path, overview, vote_average]
+      properties:
+        id: { type: integer, description: TMDB id, examples: [27205] }
+        media_type: { $ref: '#/components/schemas/MediaType' }
+        title: { type: string, examples: [Inception] }
+        year: { type: [string, 'null'], examples: ['2010'] }
+        poster_path: { type: [string, 'null'], description: 'Append to https://image.tmdb.org/t/p/w342' }
+        overview: { type: string }
+        vote_average: { type: [number, 'null'], examples: [8.4] }
+    TitlePage:
+      type: object
+      required: [page, total_pages, total_results, results]
+      properties:
+        page: { type: integer }
+        total_pages: { type: integer, maximum: 500 }
+        total_results: { type: integer }
+        results:
+          type: array
+          items: { $ref: '#/components/schemas/Title' }
+    Provider:
+      type: object
+      description: A streaming provider.
+      required: [id, name, logo_path, types]
+      properties:
+        id: { type: integer }
+        name: { type: string, examples: [Netflix] }
+        logo_path: { type: [string, 'null'] }
+        types:
+          type: array
+          items:
+            type: string
+            enum: [subscription, free, with ads, rent, buy]
+    TitleDetails:
+      allOf:
+        - $ref: '#/components/schemas/Title'
+        - type: object
+          required: [genres, tagline, runtime, number_of_seasons, number_of_episodes, providers, providers_link, region, similar]
+          properties:
+            genres:
+              type: array
+              items: { $ref: '#/components/schemas/Genre' }
+            tagline: { type: string }
+            runtime: { type: [integer, 'null'], description: 'Minutes, movies only' }
+            number_of_seasons: { type: [integer, 'null'], description: Series only }
+            number_of_episodes: { type: [integer, 'null'], description: Series only }
+            providers:
+              type: array
+              items: { $ref: '#/components/schemas/Provider' }
+            providers_link: { type: [string, 'null'] }
+            region: { type: string, description: Country of the providers, examples: [AT] }
+            similar:
+              type: array
+              maxItems: 12
+              items: { $ref: '#/components/schemas/Title' }
+    Recommendations:
+      type: object
+      required: [source, categories]
+      properties:
+        source:
+          type: string
+          enum: [llm, fallback]
+          description: '`fallback` = the LLM was not available, categories were matched by keywords'
+        categories:
+          type: array
+          maxItems: 6
+          items: { $ref: '#/components/schemas/Category' }
+    Category:
+      type: object
+      required: [name, explanation, genres, movies]
+      properties:
+        name: { type: string, examples: [Witty Cosmic Comedies] }
+        explanation: { type: string }
+        genres:
+          type: array
+          items: { type: string }
+        movies:
+          type: array
+          maxItems: 12
+          items: { $ref: '#/components/schemas/Title' }
+    Status:
+      type: string
+      enum: [planned, watched]
+    WatchlistEntry:
+      type: object
+      required: [id, tmdb_id, media_type, title, poster_path, status, watched_at, rating, added_at]
+      properties:
+        id: { type: integer }
+        tmdb_id: { type: integer, examples: [27205] }
+        media_type: { $ref: '#/components/schemas/MediaType' }
+        title: { type: string, examples: [Inception] }
+        poster_path: { type: [string, 'null'], description: TMDB image path }
+        status: { $ref: '#/components/schemas/Status' }
+        watched_at: { type: [string, 'null'], format: date-time }
+        rating: { type: [integer, 'null'], minimum: 1, maximum: 5 }
+        added_at: { type: string, format: date-time }
+    NewWatchlistEntry:
+      type: object
+      required: [tmdb_id, title]
+      properties:
+        tmdb_id: { type: integer, minimum: 1, examples: [27205] }
+        media_type:
+          type: string
+          enum: [movie, tv]
+          default: movie
+        title: { type: string, minLength: 1, description: Cut off after 300 characters., examples: [Inception] }
+        poster_path: { type: [string, 'null'], examples: [/poster.jpg] }
+    WatchlistUpdate:
+      type: object
+      description: |
+        At least one property is required. Setting the status to `planned` clears the rating and the
+        date watched.
+      minProperties: 1
+      properties:
+        status: { $ref: '#/components/schemas/Status' }
+        rating: { type: [integer, 'null'], minimum: 1, maximum: 5, description: '`null` removes the rating' }
+      examples:
+        - status: watched
+          rating: 4
+    WatchlistStats:
+      type: object
+      required: [total, planned, watched]
+      properties:
+        total: { type: integer }
+        planned: { type: integer }
+        watched: { type: integer }

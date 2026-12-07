@@ -1,8 +1,11 @@
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import express from 'express'
 import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
+import swaggerUi from 'swagger-ui-express'
+import YAML from 'yaml'
 import { initDb, query, closeDb } from './db.js'
 
 // One shared .env in the project root (ignored when it does not exist, e.g. in Docker).
@@ -25,6 +28,11 @@ const app = express()
 app.use(express.json({ limit: '10kb' }))
 
 app.get('/health', (req, res) => res.json({ status: 'ok', service: 'watchlist' }))
+
+// API documentation (OpenAPI 3.1): Swagger UI at /docs, the document at /openapi.json
+const openapi = YAML.parse(fs.readFileSync(new URL('./openapi.yaml', import.meta.url), 'utf8'))
+app.get('/openapi.json', (req, res) => res.json(openapi))
+app.use('/docs', swaggerUi.serve, swaggerUi.setup(openapi, { customSiteTitle: openapi.info.title }))
 
 // ---------- Auth ----------
 

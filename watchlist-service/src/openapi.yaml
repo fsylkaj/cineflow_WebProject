@@ -1,0 +1,379 @@
+openapi: 3.1.0
+info:
+  title: CineFlow Watchlist Service
+  version: 1.0.0
+  description: |
+    Internal service that owns users, authentication and watchlist entries (PostgreSQL).
+
+    It is **not** meant to be called by browsers. The API Gateway verifies the JWT from the session
+    cookie and passes the user id on in the `X-User-Id` header.
+servers:
+  - url: /
+    description: This service
+tags:
+  - name: Auth
+  - name: Watchlist
+  - name: Admin
+    description: Manage users. Requires a user with the role `admin`.
+  - name: System
+security:
+  - userId: []
+
+paths:
+  /health:
+    get:
+      tags: [System]
+      operationId: getHealth
+      summary: Health check
+      security: []
+      responses:
+        '200':
+          description: The service is running.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Health' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /auth/register:
+    post:
+      tags: [Auth]
+      operationId: register
+      summary: Create an account
+      description: Returns the signed JWT. The gateway puts it into an HttpOnly cookie.
+      security: []
+      requestBody: { $ref: '#/components/requestBodies/Credentials' }
+      responses:
+        '201':
+          description: Account created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /auth/login:
+    post:
+      tags: [Auth]
+      operationId: login
+      summary: Log in
+      description: Returns the signed JWT. The gateway puts it into an HttpOnly cookie.
+      security: []
+      requestBody: { $ref: '#/components/requestBodies/Credentials' }
+      responses:
+        '200':
+          description: Login successful.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/TokenResponse' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /auth/me:
+    get:
+      tags: [Auth]
+      operationId: getCurrentUser
+      summary: The current user
+      responses:
+        '200':
+          description: The user the `X-User-Id` header refers to.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/UserResponse' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /watchlist:
+    get:
+      tags: [Watchlist]
+      operationId: listWatchlist
+      summary: List watchlist entries
+      description: Newest entries first.
+      parameters:
+        - name: status
+          in: query
+          description: Only entries with this status. Any other value is ignored.
+          schema: { $ref: '#/components/schemas/Status' }
+      responses:
+        '200':
+          description: The user's entries.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/WatchlistEntry' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    post:
+      tags: [Watchlist]
+      operationId: addWatchlistEntry
+      summary: Add a title
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewWatchlistEntry' }
+      responses:
+        '201':
+          description: Entry added with the status `planned`.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WatchlistEntry' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /watchlist/stats:
+    get:
+      tags: [Watchlist]
+      operationId: getWatchlistStats
+      summary: Watchlist totals
+      responses:
+        '200':
+          description: Number of entries per status.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WatchlistStats' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /watchlist/{id}:
+    parameters:
+      - $ref: '#/components/parameters/EntryId'
+    patch:
+      tags: [Watchlist]
+      operationId: updateWatchlistEntry
+      summary: Change status or rating
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/WatchlistUpdate' }
+      responses:
+        '200':
+          description: The updated entry.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/WatchlistEntry' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    delete:
+      tags: [Watchlist]
+      operationId: removeWatchlistEntry
+      summary: Remove a title
+      responses:
+        '204': { description: Entry removed. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /admin/users:
+    get:
+      tags: [Admin]
+      operationId: listUsers
+      summary: List all users
+      responses:
+        '200':
+          description: All users.
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/AdminUser' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '500': { $ref: '#/components/responses/ServerError' }
+    post:
+      tags: [Admin]
+      operationId: addUser
+      summary: Add a user
+      description: The new account always gets the role `user`.
+      requestBody: { $ref: '#/components/requestBodies/Credentials' }
+      responses:
+        '201':
+          description: User created.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/AdminUser' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+  /admin/users/{id}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    delete:
+      tags: [Admin]
+      operationId: removeUser
+      summary: Remove a user
+      description: Also deletes the user's watchlist. Admin accounts cannot be removed (404).
+      responses:
+        '204': { description: User removed. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '500': { $ref: '#/components/responses/ServerError' }
+
+components:
+  securitySchemes:
+    userId:
+      type: apiKey
+      in: header
+      name: X-User-Id
+      description: Id of the logged-in user, set by the API Gateway after it has verified the JWT.
+
+  parameters:
+    EntryId:
+      name: id
+      in: path
+      required: true
+      description: Id of the watchlist entry (not the TMDB id).
+      schema: { type: integer, minimum: 1 }
+    UserId:
+      name: id
+      in: path
+      required: true
+      schema: { type: integer, minimum: 1 }
+
+  requestBodies:
+    Credentials:
+      required: true
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Credentials' }
+
+  responses:
+    BadRequest:
+      description: The request is invalid.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Unauthorized:
+      description: Not authenticated, or wrong email or password.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Forbidden:
+      description: Admin rights required.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    NotFound:
+      description: The entry or user does not exist.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    Conflict:
+      description: The email is already registered, or the title is already on the watchlist.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+    ServerError:
+      description: Unexpected error.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+
+  schemas:
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error: { type: string, examples: [Something went wrong.] }
+    Health:
+      type: object
+      required: [status, service]
+      properties:
+        status: { type: string, examples: [ok] }
+        service: { type: string, examples: [watchlist] }
+    Credentials:
+      type: object
+      required: [email, password]
+      properties:
+        email: { type: string, format: email, maxLength: 254, examples: [jane@example.com] }
+        password: { type: string, format: password, minLength: 8, maxLength: 72, examples: [my-secret-password] }
+    Role:
+      type: string
+      enum: [user, admin]
+    User:
+      type: object
+      required: [id, email, role]
+      properties:
+        id: { type: integer }
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/Role' }
+    UserResponse:
+      type: object
+      required: [user]
+      properties:
+        user: { $ref: '#/components/schemas/User' }
+    TokenResponse:
+      type: object
+      required: [token, user]
+      properties:
+        token: { type: string, description: 'JWT (HS256), valid for 7 days' }
+        user: { $ref: '#/components/schemas/User' }
+    AdminUser:
+      type: object
+      required: [id, email, role, created_at, watchlist_count]
+      properties:
+        id: { type: integer }
+        email: { type: string, format: email }
+        role: { $ref: '#/components/schemas/Role' }
+        created_at: { type: string, format: date-time }
+        watchlist_count: { type: integer, minimum: 0 }
+    Status:
+      type: string
+      enum: [planned, watched]
+    MediaType:
+      type: string
+      enum: [movie, tv]
+    WatchlistEntry:
+      type: object
+      required: [id, tmdb_id, media_type, title, poster_path, status, watched_at, rating, added_at]
+      properties:
+        id: { type: integer }
+        tmdb_id: { type: integer, examples: [27205] }
+        media_type: { $ref: '#/components/schemas/MediaType' }
+        title: { type: string, examples: [Inception] }
+        poster_path: { type: [string, 'null'], description: TMDB image path }
+        status: { $ref: '#/components/schemas/Status' }
+        watched_at: { type: [string, 'null'], format: date-time }
+        rating: { type: [integer, 'null'], minimum: 1, maximum: 5 }
+        added_at: { type: string, format: date-time }
+    NewWatchlistEntry:
+      type: object
+      required: [tmdb_id, title]
+      properties:
+        tmdb_id: { type: integer, minimum: 1, examples: [27205] }
+        media_type:
+          type: string
+          enum: [movie, tv]
+          default: movie
+        title: { type: string, minLength: 1, description: Cut off after 300 characters., examples: [Inception] }
+        poster_path: { type: [string, 'null'], examples: [/poster.jpg] }
+    WatchlistUpdate:
+      type: object
+      description: |
+        At least one property is required. Setting the status to `planned` clears the rating and the
+        date watched.
+      minProperties: 1
+      properties:
+        status: { $ref: '#/components/schemas/Status' }
+        rating: { type: [integer, 'null'], minimum: 1, maximum: 5, description: '`null` removes the rating' }
+      examples:
+        - status: watched
+          rating: 4
+    WatchlistStats:
+      type: object
+      required: [total, planned, watched]
+      properties:
+        total: { type: integer }
+        planned: { type: integer }
+        watched: { type: integer }
