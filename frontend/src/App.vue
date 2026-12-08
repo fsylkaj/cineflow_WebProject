@@ -9,7 +9,7 @@
     </router-view>
   </main>
   <footer v-if="auth.user" class="center-align grey-text tmdb-note">
-    This product uses the TMDB API but is not endorsed or certified by TMDB.
+    CineFlow uses the TMDB API
   </footer>
 </template>
 

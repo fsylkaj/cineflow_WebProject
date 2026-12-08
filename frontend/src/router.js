@@ -32,4 +32,18 @@ router.beforeEach(async (to) => {
   if (to.meta.admin && auth.user.role !== 'admin') return { name: 'Dashboard' }
 })
 
+// After a new build, a page that is still open asks for files that no longer exist
+// and the click would do nothing. Load the target page freshly instead.
+router.onError((error, to) => {
+  if (!/dynamically imported module|module script failed|preload CSS/i.test(error.message)) return
+  try {
+    // At most once every 10 seconds, so a file that is really missing causes no endless reload.
+    if (Date.now() - Number(sessionStorage.getItem('lastReload')) < 10_000) return
+    sessionStorage.setItem('lastReload', String(Date.now()))
+  } catch {
+    return
+  }
+  window.location.assign(to.fullPath)
+})
+
 export default router
