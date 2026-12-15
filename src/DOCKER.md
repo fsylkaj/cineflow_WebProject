@@ -1,6 +1,6 @@
 # Docker commands for CineFlow
 
-Start Docker Desktop first, then run all commands in the project folder (the one with
+Start Docker Desktop first, then run all commands in the `src/` folder (the one with
 `docker-compose.yml`). The `.env` file with your keys must exist there too.
 
 ## The essentials

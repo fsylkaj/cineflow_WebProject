@@ -1,6 +1,8 @@
 # CineFlow - every box of the architecture diagram is one container.
 # Only the web client is published; it passes /api on to the gateway.
 # The services and the database stay on the private Compose network.
+# Fixed project name, so containers and the database volume stay "cineflow-..." inside src/.
+name: cineflow
 services:
   client:
     build: ./frontend
