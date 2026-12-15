@@ -100,7 +100,7 @@ The navigation bar shows *Discover*, *Recommend*, *Watchlist*, *Adminpanel* (adm
 ### Web client (`frontend/`)
 
 - Vue 3 single-page app with vue-router (HTML5 history mode) and a small reactive store for the logged-in user and the watchlist.
-- All requests go through one `fetch` wrapper (`src/api.js`). A `401` answer sends the user to the login page; errors are shown as toasts.
+- All requests go through one `fetch` wrapper (`frontend/src/api.js`). A `401` answer sends the user to the login page; errors are shown as toasts.
 - Pages other than Login, Sign up and Discover are loaded lazily. If a new build was deployed while a tab was open, the router reloads the page instead of failing silently.
 - Local development: Vite on port 5173 proxies `/api` to the gateway. Docker: nginx serves the built files (hashed assets are cached forever, `index.html` never) and proxies `/api` to `gateway:3000`.
 
